@@ -1,81 +1,120 @@
 <script setup>
-import { ref, computed } from "vue";
-import { Handle, Position, useVueFlow } from "@braks/vue-flow";
+import { ref, computed, onMounted } from "vue";
+import { Handle, Position } from "@braks/vue-flow";
 
+// Importing Externals Methods
 import getId from "../utils/radomId";
+////////////////////////////////////////////.
 
 // Usage of Store Pinia
 import { useStore } from "../stores/main.js";
 const store = useStore();
 
-const props = defineProps({
-  mid: String,
-  id: String,
+// Computed Values from Store.
+let localStates = computed(() => {
+  return store.getMessageById(props.mid);
 });
 
-let localStates = computed(() => {
-  return store.messages.filter((element) => element.id == props.mid)[0];
+let Items = computed(() => {
+  return localStates.value.items;
 });
 
 let localItems = computed(() => {
-  return localStates.value.items.filter((element) => element.id == props.id)[0];
+  return store.getItemById(props.mid, props.id);
 });
 
 let localButtons = computed(() => {
   return localItems.value?.buttons;
 });
+////////////////////////////////////////////.
 
-const updateValues = (event) => {
+// Value Update related methods all wrapped here
+const updateValues = (event, button_id) => {
   switch (event.target.id) {
-    case props.id + "message-text":
-      localItems.value.text = event.target.innerText;
+    case button_id + "button":
+      localButtons.value.find((element) => element.id == button_id).text =
+        event.target.innerText || "Enter Text";
       break;
 
     default:
       break;
   }
 };
+////////////////////////////////////////////.
 
+// Elements related methods.
 const deleteElement = (id) => {
-  localStates.value.items = localStates.value.items.filter(
+  localStates.value.items = Items.value.filter((element) => element.id != id);
+};
+////////////////////////////////////////////.
+
+// Buttons related methods.
+const deleteButton = (id) => {
+  localItems.value.buttons = localButtons.value.filter(
     (element) => element.id != id
   );
 };
 
-const deleteButton = (id) => {
-  localStates.value.items.filter(
-    (element) => (element.id = props.id)
-  )[0].buttons = localButtons.value.filter((element) => element.id != id);
-};
-
 const insertButton = () => {
-  localStates.value.items
-    .filter((element) => (element.id = props.id))[0]
-    .buttons.push({
+  localButtons.value.push({
       id: getId(),
       text: `New Button ${localButtons.value.length + 1}`,
     });
 };
+////////////////////////////////////////////.
 
+// Renderless resizable textarea
+const textarea = ref(null); // Access the textarea by his ref.
+
+const resizeTextarea = (event) => {
+  event.target.style.height = "auto";
+  event.target.style.height = event.target.scrollHeight + 4 + "px";
+};
+
+onMounted(() => {
+  textarea.value.style.height = textarea.value.scrollHeight + 4 + "px";
+});
+////////////////////////////////////////////.
+
+// Local Variables and props related things.
 const transparent = ref(true);
+const props = defineProps({
+  mid: String,
+  id: String,
+});
+////////////////////////////////////////////.
 </script>
 
 <template>
   <div
-    class="d-flex flex-column align-items-center messenger-container"
+    class="messenger-container"
     @mouseenter="transparent = false"
     @mouseleave="transparent = true"
+    data-toggle="tooltip"
+    data-placement="left"
+    title="Messenger Text and Buttons"
   >
-    <div
-      type="text"
-      class="bubble with-buttons"
+    <!-- Handle for registering comments -->
+    <Handle
+      :id="id + 'comment'"
+      class="handle"
+      type="input"
+      :position="Position.Left"
+      style="top: 10%; left: -3.5% !important"
+    />
+    <!-- Handle for registering comments -->
+
+    <textarea
+      class="bubble"
+      ref="textarea"
+      :class="{ 'with-buttons': localButtons.length > 0 }"
       :id="id + 'message-text'"
-      contenteditable
-      @input="updateValues"
-      style="position: relative"
+      v-model="localItems.text"
+      @input="resizeTextarea"
     >
-      {{ localItems.text }}
-    </div>
+    </textarea>
+
+    <!-- Button Poped to request delete element -->
     <div
       class="button-container"
       :class="{ transparent: transparent }"
@@ -95,19 +134,32 @@ const transparent = ref(true);
         />
       </svg>
     </div>
+    <!-- Button Poped to request delete element -->
 
+    <!-- Button template : Insert and render -->
+    <!-- Button render from localButtons -->
     <div
       v-for="button in localButtons"
       class="button"
       style="position: relative"
     >
-      <div>{{ button.text }}</div>
+      <div
+        :id="button.id + 'button'"
+        contenteditable="true"
+        @input="
+          (event) => {
+            updateValues(event, button.id);
+          }
+        "
+      >
+        {{ button.text }}
+      </div>
       <Handle
         :id="button.id + 'right'"
         class="handle"
         type="input"
         :position="Position.Right"
-        style="left: 0; top: 1.4rem; left: 100% !important"
+        style="top: 1.4rem; left: 100% !important"
       />
       <div
         class="button-container"
@@ -128,15 +180,17 @@ const transparent = ref(true);
         </svg>
       </div>
     </div>
+    <!-- Button render from localButtons -->
     <div class="button" @click="insertButton" v-if="localButtons.length < 3">
       Insert Button
     </div>
+    <!-- Button template : Insert and render -->
   </div>
 </template>
 
 <style scoped>
 [contenteditable]:focus {
-  outline: 3px solid #e1faec;
+  outline: none;
 }
 
 .handle {
@@ -157,9 +211,14 @@ const transparent = ref(true);
 
 .messenger-container {
   position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   border: 2px solid;
   border-radius: 1rem;
   padding-bottom: 0.5rem;
+  border: rgb(67, 206, 12) solid;
+  margin-bottom: 1rem;
 }
 
 .button {
@@ -194,20 +253,20 @@ const transparent = ref(true);
 }
 
 .bubble {
-  min-width: 18rem;
-  white-space: pre-wrap;
+  width: 100%;
+  height: auto;
+  white-space: normal;
+  height: auto;
   background-color: #e5e5e5;
   border: 1px solid #e5e5e5;
   color: rgba(0, 0, 0, 1);
-  margin: 1px;
   padding: 6px 12px;
   box-sizing: border-box;
-  clear: left;
+  overflow: hidden !important;
   overflow-wrap: break-word;
   display: inline-block;
   border-radius: 1em;
   text-align: left;
-  -webkit-appearance: textarea;
 }
 
 .bubble.with-buttons {
